@@ -17,3 +17,9 @@ env=local
 base.uri.local=http://localhost:3000
 base.uri.staging=https://staging.serverest.dev
 base.uri.producao=https://serverest.dev
+
+# ---------- MongoDB (massa de teste) ----------
+# MongoDB local (Docker): docker run -d --name mongo-estudo -p 27017:27017 -v mongo-estudo-dados:/data/db mongo:8.0
+# Usado só pelos cenários com a tag @mongo
+mongo.uri=mongodb://localhost:27017
+mongo.database=serverest_massa

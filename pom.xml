@@ -133,6 +133,18 @@
       <version>${restassured.version}</version>
       <scope>test</scope>
     </dependency>
+
+    <!-- ===================== Banco de dados (massa de teste) ===================== -->
+
+    <!-- Driver oficial do MongoDB para Java (versão "sync" = síncrona: cada comando
+         espera a resposta do banco antes de seguir, como o REST Assured faz com a API).
+         É ele que conecta na porta 27017 e executa insertMany, findOne, updateOne e deleteMany.
+         Sem <scope>test</scope> porque a classe da massa fica em src/main/java, junto com o DataFactory. -->
+    <dependency>
+      <groupId>org.mongodb</groupId>
+      <artifactId>mongodb-driver-sync</artifactId>
+      <version>5.9.1</version>
+    </dependency>
   </dependencies>
 
   <build>

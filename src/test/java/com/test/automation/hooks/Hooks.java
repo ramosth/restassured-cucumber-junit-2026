@@ -6,6 +6,7 @@ import com.test.automation.clients.CartClient;
 import com.test.automation.clients.ProductClient;
 import com.test.automation.clients.UserClient;
 import com.test.automation.context.TestContext;
+import com.test.automation.data.MassaMongo;
 import com.test.automation.reports.ExtentReportManager;
 import com.test.automation.steps.AuthSteps;
 import com.test.automation.utils.ApiLogCapture;
@@ -26,6 +27,10 @@ import io.restassured.response.Response;
  * @After -> anexa o log da API aos relatórios, registra o resultado e
  *        apaga os dados criados pelo cenário
  * @AfterAll -> grava o Extent Report em disco
+ *
+ * Só nos cenários com a tag @mongo:
+ * @Before("@mongo") -> grava a massa do massa/usuarios.json no MongoDB (seed)
+ * @After("@mongo")  -> apaga a massa do MongoDB (limpeza)
  *
  *           O log da API é o "print da tela" deste projeto: a requisição
  *           enviada e a
@@ -69,6 +74,18 @@ public class Hooks {
         context.setExtentTest(test);
 
         ApiLogCapture.start();
+    }
+
+    /** Seed da massa no MongoDB. Roda SÓ nos cenários com a tag @mongo. */
+    @Before("@mongo")
+    public void semearMassaMongo() {
+        MassaMongo.semear();
+    }
+
+    /** Limpeza da massa no MongoDB. Roda SÓ nos cenários com a tag @mongo. */
+    @After("@mongo")
+    public void limparMassaMongo() {
+        MassaMongo.limpar();
     }
 
     @After

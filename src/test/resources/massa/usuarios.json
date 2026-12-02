@@ -1,0 +1,18 @@
+{
+  "_objetivo": "Massa de usuários dos cenários @mongo. O @Before grava estes documentos na coleção massa_usuarios do MongoDB (seed) e o @After apaga tudo (limpeza). Os cenários citam só a chave.",
+  "_quandoAtualizar": "Ao precisar de um novo perfil de usuário nos cenários @mongo: inclua um objeto com uma chave nova. O e-mail NÃO fica aqui: é gerado único a cada cadastro (a ServeRest não aceita e-mail repetido).",
+  "usuarios": [
+    {
+      "chave": "cliente_padrao",
+      "nome": "Cliente Padrão Mongo",
+      "password": "teste123",
+      "administrador": "false"
+    },
+    {
+      "chave": "admin_padrao",
+      "nome": "Admin Padrão Mongo",
+      "password": "teste123",
+      "administrador": "true"
+    }
+  ]
+}

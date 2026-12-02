@@ -11,9 +11,10 @@ O projeto segue o fluxo completo de QA: **requisito → user story → cenário 
 | | |
 |---|---|
 | **13** user stories | **64** critérios de aceite |
-| **71** cenários automatizados | **69** na regressão (`@regression`) |
+| **73** cenários automatizados | **69** na regressão (`@regression`) |
 | **2** defeitos reais comprovados por teste (`@expected-failure`) | **4** contratos validados com JSON Schema |
 | API sobe **dentro da esteira** (Docker) | Cada cenário cria e **apaga os próprios dados** |
+| Massa de dados no **MongoDB** (seed e limpeza por cenário) | CRUD completo do Mongo pelo driver Java |
 
 ## Stack
 
@@ -30,6 +31,7 @@ O projeto segue o fluxo completo de QA: **requisito → user story → cenário 
 | Datafaker | 2.7.0 | Dados únicos a cada execução |
 | Extent Reports / Log4j2 | 5.1.2 / 2.26.1 | Relatório HTML e log |
 | ServeRest | 3.2.2 (Docker) | API testada |
+| MongoDB + driver Java (sync) | 8.0 (Docker) / 5.9.1 | Massa de dados dos cenários `@mongo` |
 | GitHub Actions / Jenkins | — | Esteiras com envio do resultado por e-mail |
 
 ## Do requisito ao teste
@@ -60,7 +62,8 @@ Cenário: US06-CA04 - Cadastro por cliente
 | Produtos (US06–US09) | `produtos/` | 22 | Permissões (401 × 403 × 201), validações numéricas, nome único |
 | Carrinhos (US10–US12) | `carrinhos/` | 15 | Totais calculados, **estoque antes e depois** de concluir e de cancelar |
 | Contrato (US13) | `contrato/` | 4 | JSON Schema de usuário, produto, carrinho e login |
-| **Total** | | **71** | |
+| Massa no MongoDB | `massa/` | 2 | Usuário lido do MongoDB pela chave, cadastrado na API e com o `_id` gravado de volta |
+| **Total** | | **73** | |
 
 ## Arquitetura
 
@@ -85,7 +88,7 @@ src
 ├── main/java/com/test/automation
 │   ├── clients/      BaseClient, LoginClient, UserClient, ProductClient, CartClient
 │   ├── config/       ApiConfig, ConfigReader
-│   ├── data/         Usuario, Produto, Perfil, DataFactory
+│   ├── data/         Usuario, Produto, Perfil, DataFactory, MassaMongo
 │   ├── reports/      ExtentReportManager
 │   └── utils/        ApiLogFilter, ApiLogCapture, Log
 └── test
@@ -93,9 +96,10 @@ src
     │   ├── context/  TestContext
     │   ├── hooks/    Hooks
     │   ├── runners/  TestRunner
-    │   └── steps/    Auth, User, Product, Cart, Response, ParameterTypes
+    │   └── steps/    Auth, User, Product, Cart, Response, MassaMongo, ParameterTypes
     └── resources
-        ├── features/ login, usuarios, produtos, carrinhos, contrato
+        ├── features/ login, usuarios, produtos, carrinhos, contrato, massa
+        ├── massa/    usuarios.json (massa semeada no MongoDB)
         ├── schemas/  usuario, produto, carrinho, login (JSON Schema)
         ├── config.properties.example
         └── junit-platform.properties
@@ -112,6 +116,7 @@ src
 | **Validar com uma consulta nova** | Depois de alterar, excluir ou comprar, um GET confere o estado real (não basta a mensagem de sucesso) |
 | **Filtro de log próprio** (`ApiLogFilter`) | Relatório enxuto: método, URL, token abreviado, corpo enviado, status, tempo e corpo recebido |
 | **POJO para corpos válidos, `Map` para corpos "quebrados"** | Campo a mais, booleano no lugar de texto e preço decimal não cabem num POJO |
+| **Massa no MongoDB só nos cenários `@mongo`**, fora da `@regression` | A regressão e as esteiras continuam rodando sem banco; o Mongo entra como fonte de massa centralizada, sem substituir o Datafaker |
 | **REST Assured 6.0.1** (e não 6.3) | Linha 6 estável; as versões 6.1–6.3 saíram semanalmente em outubro/2026, e a 6.2 tem quebras de compatibilidade |
 
 ## Como executar
@@ -136,13 +141,58 @@ O filtro usa as **tags do JUnit** (`-Dgroups`, sem o `@`):
 
 | Comando | Roda |
 |---|---|
-| `mvn clean test` | Os 71 cenários (as 2 falhas esperadas aparecem em vermelho) |
+| `mvn clean test` | Os 73 cenários (precisa do MongoDB ligado; as 2 falhas esperadas aparecem em vermelho) |
 | `"-Dgroups=regression"` | Os 69 da regressão |
 | `"-Dgroups=smoke"` | 1 cenário: a API está no ar? |
 | `"-Dgroups=carrinhos"` | Só um recurso (`login`, `usuarios`, `produtos`, `carrinhos`, `contrato`) |
 | `"-Dgroups=produtos & !expected-failure"` | Combinações com `&`, `\|` e `!` |
 | `"-Dgroups=expected-failure"` | Só os 2 defeitos conhecidos |
+| `"-Dgroups=mongo"` | Só os 2 cenários com massa no MongoDB (veja a seção abaixo) |
 | `-Dbase.uri=http://localhost:3100` | Outra URL da API, sem mexer no `config.properties` |
+
+## Massa de dados no MongoDB
+
+Os cenários com a tag `@mongo` não geram o usuário pelo Datafaker: eles buscam a **massa centralizada num banco MongoDB**, pela chave. O cenário cita só a chave (`cliente_padrao`), e nome, senha e perfil vêm do banco. O e-mail continua único, gerado a cada cadastro, porque a ServeRest não aceita repetido.
+
+```
+massa/usuarios.json ──seed──► MongoDB (serverest_massa.massa_usuarios) ──findOne──► Step ──POST──► ServeRest
+                     @Before        ▲                                                     │
+                                    └──────────── updateOne ($set idServeRest, email) ◄───┘
+                     @After: deleteMany({})
+```
+
+| Momento | O que acontece | Operação no MongoDB |
+|---|---|---|
+| `@Before("@mongo")` | Limpa sobras de execuções interrompidas e grava a massa do `usuarios.json` | `deleteMany({})` + `insertMany` |
+| `Dado que existe o usuário "cliente_padrao" da massa do MongoDB` | Busca pela chave, cadastra na API e grava de volta o `_id` e o e-mail | `findOne` + `updateOne` com `$set` |
+| `E o documento "cliente_padrao" da massa deve guardar o id desse usuário` | Confere com uma consulta nova se o `_id` gravado é o da API | `findOne` |
+| `@After("@mongo")` | Apaga a massa (a faxina pela API continua valendo) | `deleteMany({})` |
+
+**Como rodar:**
+
+```powershell
+# 1. Subir o MongoDB (o volume guarda os dados entre execuções)
+docker run -d --name mongo-estudo -p 27017:27017 -v mongo-estudo-dados:/data/db mongo:8.0
+#    nas próximas vezes: docker start mongo-estudo
+
+# 2. Subir a API
+docker run -d --rm --name serverest -p 3000:3000 paulogoncalvesbh/serverest:3.2.2
+
+# 3. Rodar só os cenários do MongoDB
+mvn clean test "-Dgroups=mongo"
+```
+
+O endereço do banco fica no `config.properties` (`mongo.uri` e `mongo.database`) e pode ser trocado na execução: `mvn test "-Dmongo.uri=mongodb://outro-servidor:27017"`.
+
+Para ver a massa durante um cenário, comente a linha `MassaMongo.limpar();` do `@After("@mongo")` nos Hooks, rode e consulte no mongosh:
+
+```powershell
+docker exec -it mongo-estudo mongosh
+```
+```javascript
+use serverest_massa
+db.massa_usuarios.find()
+```
 
 ## Relatórios
 
